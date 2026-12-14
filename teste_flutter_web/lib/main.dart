@@ -27,7 +27,7 @@ class AppAcademico extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.blue,
+          seedColor: Colors.indigo,
         ),
       ),
       home: const TelaPrincipal(),
