@@ -1,121 +1,322 @@
-import 'package:flutter/material.dart';
 
-void main() {
-  runApp(const MyApp());
+import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+
+import 'firebase_options.dart';
+import 'models/aluno.dart';
+import 'services/database_service.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  runApp(const AppAcademico());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class AppAcademico extends StatelessWidget {
+  const AppAcademico({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'App Acadêmico UESB',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.blue,
+        ),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      home: const TelaPrincipal(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class TelaPrincipal extends StatefulWidget {
+  const TelaPrincipal({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<TelaPrincipal> createState() => _TelaPrincipalState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _TelaPrincipalState extends State<TelaPrincipal> {
+  final _nomeController = TextEditingController();
+  final _idController = TextEditingController();
+  final _nota1Controller = TextEditingController();
+  final _nota2Controller = TextEditingController();
 
-  void _incrementCounter() {
+  final DatabaseService _databaseService = DatabaseService();
+
+  List<Aluno> _alunos = [];
+
+  bool _carregando = false;
+  bool _salvando = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _atualizarLista();
+  }
+
+  @override
+  void dispose() {
+    _nomeController.dispose();
+    _idController.dispose();
+    _nota1Controller.dispose();
+    _nota2Controller.dispose();
+    super.dispose();
+  }
+
+  void _mostrarMensagem(String mensagem) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(mensagem)),
+    );
+  }
+
+  Future<void> _atualizarLista() async {
     setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+      _carregando = true;
     });
+
+    try {
+      final alunos = await _databaseService.listarAlunos();
+
+      if (!mounted) return;
+
+      setState(() {
+        _alunos = alunos;
+      });
+    } catch (e) {
+      _mostrarMensagem('Erro ao consultar alunos: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _carregando = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _cadastrar() async {
+    final nome = _nomeController.text.trim();
+    final id = int.tryParse(_idController.text.trim());
+
+    final nota1 = double.tryParse(
+      _nota1Controller.text.trim().replaceAll(',', '.'),
+    );
+
+    final nota2 = double.tryParse(
+      _nota2Controller.text.trim().replaceAll(',', '.'),
+    );
+
+    if (nome.isEmpty) {
+      _mostrarMensagem('Informe o nome do aluno.');
+      return;
+    }
+
+    if (id == null || id <= 0) {
+      _mostrarMensagem('Informe uma matrícula válida.');
+      return;
+    }
+
+    if (nota1 == null ||
+        nota2 == null ||
+        !nota1.isFinite ||
+        !nota2.isFinite ||
+        nota1 < 0 ||
+        nota1 > 10 ||
+        nota2 < 0 ||
+        nota2 > 10) {
+      _mostrarMensagem('As notas devem estar entre 0 e 10.');
+      return;
+    }
+
+    final aluno = Aluno(
+      nome: nome,
+      id: id,
+      anoLetivo: DateTime.now().year,
+      nota1: nota1,
+      nota2: nota2,
+    );
+
+    setState(() {
+      _salvando = true;
+    });
+
+    try {
+      await _databaseService.salvarAluno(aluno);
+
+      _nomeController.clear();
+      _idController.clear();
+      _nota1Controller.clear();
+      _nota2Controller.clear();
+
+      await _atualizarLista();
+
+      if (!mounted) return;
+
+      _mostrarMensagem('Aluno cadastrado com sucesso!');
+    } catch (e) {
+      _mostrarMensagem('Não foi possível cadastrar: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _salvando = false;
+        });
+      }
+    }
+  }
+
+  Widget _campo({
+    required String titulo,
+    required TextEditingController controller,
+    required String dica,
+    TextInputType tipo = TextInputType.text,
+  }) {
+    return SizedBox(
+      width: 220,
+      child: TextField(
+        controller: controller,
+        keyboardType: tipo,
+        decoration: InputDecoration(
+          labelText: titulo,
+          hintText: dica,
+          border: const OutlineInputBorder(),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
     return Scaffold(
       appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
+        title: const Text('App Acadêmico UESB'),
+        backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+        actions: [
+          IconButton(
+            tooltip: 'Atualizar lista',
+            onPressed: _carregando ? null : _atualizarLista,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
       ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
         child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Cadastro de Alunos',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 20),
+
+                    Wrap(
+                      spacing: 15,
+                      runSpacing: 15,
+                      children: [
+                        _campo(
+                          titulo: 'Nome do aluno',
+                          controller: _nomeController,
+                          dica: 'Digite o nome',
+                        ),
+                        _campo(
+                          titulo: 'Matrícula',
+                          controller: _idController,
+                          dica: 'Número da matrícula',
+                          tipo: TextInputType.number,
+                        ),
+                        _campo(
+                          titulo: 'Nota 1',
+                          controller: _nota1Controller,
+                          dica: 'Nota de 0 a 10',
+                          tipo: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                        ),
+                        _campo(
+                          titulo: 'Nota 2',
+                          controller: _nota2Controller,
+                          dica: 'Nota de 0 a 10',
+                          tipo: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    FilledButton.icon(
+                      onPressed: _salvando ? null : _cadastrar,
+                      icon: const Icon(Icons.save),
+                      label: Text(
+                        _salvando ? 'Salvando...' : 'Salvar no Firebase',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
+
+            const SizedBox(height: 25),
+
+            Text(
+              'Alunos Cadastrados',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+
+            const SizedBox(height: 12),
+
+            if (_carregando)
+              const Center(
+                child: CircularProgressIndicator(),
+              )
+            else if (_alunos.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(20),
+                child: Text('Nenhum aluno cadastrado.'),
+              )
+            else
+              Card(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: DataTable(
+                    columns: const [
+                      DataColumn(label: Text('Matrícula')),
+                      DataColumn(label: Text('Nome')),
+                      DataColumn(label: Text('Nota 1')),
+                      DataColumn(label: Text('Nota 2')),
+                      DataColumn(label: Text('Média Final')),
+                    ],
+                    rows: _alunos.map((aluno) {
+                      return DataRow(
+                        cells: [
+                          DataCell(Text(aluno.id.toString())),
+                          DataCell(Text(aluno.nome)),
+                          DataCell(Text(aluno.nota1.toStringAsFixed(1))),
+                          DataCell(Text(aluno.nota2.toStringAsFixed(1))),
+                          DataCell(Text(aluno.media.toStringAsFixed(1))),
+                        ],
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
           ],
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
       ),
     );
   }
