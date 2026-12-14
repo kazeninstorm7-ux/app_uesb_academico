@@ -1,20 +1,45 @@
 
 abstract class Pessoa {
-  late int _id;
-  String nome;
+  int _matricula = 0;
+  String _nome = '';
 
-  Pessoa(this.nome);
+  Pessoa({
+    required int matricula,
+    required String nome,
+  }) {
+    this.matricula = matricula;
+    this.nome = nome;
+  }
 
-  int get id => _id;
+  // Getter e setter da matrícula.
+  int get matricula => _matricula;
+
+  set matricula(int valor) {
+    if (valor <= 0) {
+      throw ArgumentError('A matrícula deve ser maior que zero.');
+    }
+    _matricula = valor;
+  }
+
+  // Mantém compatibilidade com o aplicativo, que utiliza id.
+  int get id => matricula;
 
   set id(int valor) {
-    if (valor <= 0) {
-      throw ArgumentError('O ID deve ser maior que zero.');
+    matricula = valor;
+  }
+
+  // Getter e setter do nome.
+  String get nome => _nome;
+
+  set nome(String valor) {
+    if (valor.trim().isEmpty) {
+      throw ArgumentError('O nome não pode ficar vazio.');
     }
-    _id = valor;
+    _nome = valor.trim();
   }
 }
 
+// Mixin responsável pelo ano letivo.
 mixin Ano {
   late int _ano;
 
@@ -28,26 +53,55 @@ mixin Ano {
   }
 }
 
+// Classe Aluno herda de Pessoa e utiliza o mixin Ano.
 class Aluno extends Pessoa with Ano {
-  double nota1;
-  double nota2;
+  double _nota1 = 0.0;
+  double _nota2 = 0.0;
 
   Aluno({
     required String nome,
-    required int id,
+    int? matricula,
+    int? id,
     required int anoLetivo,
-    this.nota1 = 0.0,
-    this.nota2 = 0.0,
-  }) : super(nome) {
-    this.id = id;
+    double nota1 = 0.0,
+    double nota2 = 0.0,
+  }) : super(
+          matricula: matricula ?? id ?? 0,
+          nome: nome,
+        ) {
     ano = anoLetivo;
+    this.nota1 = nota1;
+    this.nota2 = nota2;
   }
 
+  // Getter e setter da primeira nota.
+  double get nota1 => _nota1;
+
+  set nota1(double valor) {
+    if (!valor.isFinite || valor < 0 || valor > 10) {
+      throw ArgumentError('A nota deve estar entre 0 e 10.');
+    }
+    _nota1 = valor;
+  }
+
+  // Getter e setter da segunda nota.
+  double get nota2 => _nota2;
+
+  set nota2(double valor) {
+    if (!valor.isFinite || valor < 0 || valor > 10) {
+      throw ArgumentError('A nota deve estar entre 0 e 10.');
+    }
+    _nota2 = valor;
+  }
+
+  // Calcula a média das duas notas.
   double get media => (nota1 + nota2) / 2;
 
+  // Converte o objeto Aluno em Map.
   Map<String, dynamic> toMap() {
     return {
-      'id': id,
+      'id': matricula,
+      'matricula': matricula,
       'nome': nome,
       'ano': ano,
       'nota1': nota1,
@@ -56,10 +110,11 @@ class Aluno extends Pessoa with Ano {
     };
   }
 
+  // Reconstrói um objeto Aluno a partir de um Map.
   factory Aluno.fromMap(Map<String, dynamic> map) {
     return Aluno(
       nome: map['nome'] ?? 'Sem nome',
-      id: map['id'] ?? 1,
+      matricula: map['matricula'] ?? map['id'] ?? 1,
       anoLetivo: map['ano'] ?? DateTime.now().year,
       nota1: (map['nota1'] ?? 0.0).toDouble(),
       nota2: (map['nota2'] ?? 0.0).toDouble(),

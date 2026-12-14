@@ -56,5 +56,36 @@ void main() {
       expect(alunoRecuperado.nota2, 8.0);
       expect(alunoRecuperado.media, 8.5);
     });
+
+    test('Deve realizar a demonstração prática do Marco 2.1', () {
+      final aluno = Aluno(
+        nome: 'Maria',
+        matricula: 1234,
+        anoLetivo: 2026,
+        nota1: 8.0,
+        nota2: 6.0,
+      );
+
+      expect(aluno.nome, 'Maria');
+      expect(aluno.matricula, 1234);
+      expect(aluno.ano, 2026);
+      expect(aluno.media, 7.0);
+
+      final mapa = aluno.toMap();
+
+      expect(mapa['nome'], 'Maria');
+      expect(mapa['matricula'], 1234);
+      expect(mapa['ano'], 2026);
+      expect(mapa['nota1'], 8.0);
+      expect(mapa['nota2'], 6.0);
+      expect(mapa['media'], 7.0);
+
+      final alunoRecuperado = Aluno.fromMap(mapa);
+
+      expect(alunoRecuperado.nome, 'Maria');
+      expect(alunoRecuperado.matricula, 1234);
+      expect(alunoRecuperado.ano, 2026);
+      expect(alunoRecuperado.media, 7.0);
+    });
   });
 }
